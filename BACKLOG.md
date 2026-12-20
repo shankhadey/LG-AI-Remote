@@ -470,3 +470,7 @@ Measure it: time from opening to Play, quick-backs, "Not now" count per session.
 - Tap-to-pause and removing the Play button (v0.4.0).
 - One-tap timers: turn-off with reminders, full-screen countdown (v0.4.0).
 - Log subscription events in Diagnostics (v0.4.0).
+
+## Done 20 Dec: 1.5.6 notices the TV turned on with its own remote
+While the app showed Turn on, nothing watched the TV once the connection was closed (turned off from the app) or dropped in standby, so only reopening the app helped. Now, while the app is on screen on Turn on, it checks every 3 s. 6 new simulator tests.
+Follow-up: 7 Paparazzi baselines are stale (settings now has Language & Country / Send to family; first-run, setup and pairing shots don't set Palette.dark, so their theme depends on test order). They fail with or without this change. Fix the tests and re-record.

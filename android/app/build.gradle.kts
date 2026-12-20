@@ -26,8 +26,8 @@ android {
         applicationId = "com.home.tvremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 66
-        versionName = "1.5.5"
+        versionCode = 67
+        versionName = "1.5.6"
     }
     signingConfigs {
         if (keystoreProps.getProperty("storeFile") != null) create("upload") {

@@ -9,3 +9,4 @@ tools/catalog/*.jsonl
 tools/catalog/*.log
 tools/catalog/compare_results.json
 tools/catalog/__pycache__/
+*.apk
