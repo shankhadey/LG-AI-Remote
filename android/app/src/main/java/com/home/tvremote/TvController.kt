@@ -97,11 +97,45 @@ class TvController(app: Application) : AndroidViewModel(app), TvActions {
     fun changeHomeOnWake(on: Boolean) { homeOnWake = on; prefs.edit().putBoolean("homeOnWake", on).apply() }
     @Volatile private var homeAfterWakeUntil = 0L
 
+    /** How often to check a switched-off TV while the app is on screen (tests may shorten it). */
+    internal var offCheckMs = 3_000L
+    /** A TV in standby can take a connection and then never answer, so don't retry connecting more often than this. */
+    private var lastOffConnectAt = 0L
+
     init {
         viewModelScope.launch { for (job in queue) runCatching { job() }.onFailure { showError(it) } }
         // When a timer turns the TV off, show the "Turn on" screen instead of a dead remote.
         TimerEngine.onTvTurnedOff = { tvOff = true; foregroundApp = null; mediaState = null; tv?.close() }
         if (screen == Screen.Remote) refresh()
+        watchWhileOff()
+    }
+
+    /**
+     * While the app is on screen and showing "Turn on", keep checking whether the TV came on by itself (its own remote,
+     * a timer, someone else's phone). 20 Dec bug: the app stayed on "Turn on" until reopened, because while the TV was
+     * off nothing watched it: the connection had been closed (turned off from the app) or dropped in standby, so no
+     * power event could arrive, and reconnect attempts stop after a minute. Cheap: a 0.5 s port check when the TV is
+     * unreachable, one power-state question when it's connected in standby, nothing while the app is in the background.
+     */
+    private fun watchWhileOff() = viewModelScope.launch {
+        while (true) {
+            delay(offCheckMs)
+            if (!appVisible || !tvOff || waking || connecting || checking || powerBusy) continue
+            if (screen != Screen.Remote) continue
+            if (System.currentTimeMillis() - offAt < 10_000) continue   // still shutting down: it may briefly say "Active"
+            val ip = prefs.getString("ip", null) ?: continue
+            val t = tv
+            if (t?.isConnected == true) {
+                val state = withTimeoutOrNull(2000) { runCatching { t.powerState() }.getOrNull() } ?: continue
+                if (state !in STANDBY_STATES && tvOff && !waking) {
+                    event("POWER TV says $state (checked while showing Turn on)")
+                    tvOff = false; turnOnFailures = 0
+                }
+            } else if (System.currentTimeMillis() - lastOffConnectAt > 10_000 && net.reachable(ip, 500)) {
+                lastOffConnectAt = System.currentTimeMillis()
+                connect()   // asks the TV for its power state; stays on "Turn on" if it's in standby, keeps the connection
+            }
+        }
     }
 
     /**

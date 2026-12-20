@@ -96,6 +96,53 @@ class SimulatedTvTest {
         eventually("notices the TV came back on", tv) { !tv.tvOff }
     }
 
+    // 20 Dec bug: the app stayed on "Turn on" after the TV was switched on with its own remote, until the app was reopened.
+    // While the TV was off nothing watched for it: the connection was closed (or dropped in standby), so no power event came.
+    @Test fun turnedOffFromTheApp_thenOnWithTheTvRemote_appNotices() {
+        val tv = openApp()
+        eventually("connects", tv) { tv.connected && !tv.tvOff }
+        onMain { tv.power() }
+        eventually("turned off", tv) { sim.sent("system/turnOff").isNotEmpty() && tv.tvOff }
+        Thread.sleep(3000)
+        sim.turnedOnByRemote()
+        eventually("notices the TV is back on without reopening the app", tv, ms = 20_000) { !tv.tvOff && tv.connected }
+    }
+
+    @Test fun standbyConnectionDropped_thenOnWithTheTvRemote_appNotices() {
+        val tv = openApp()
+        eventually("connects", tv) { tv.connected && !tv.tvOff }
+        sim.turnedOffByRemote()
+        eventually("notices the TV went off", tv) { tv.tvOff }
+        sim.dropsConnections()                    // the TV drops the socket some time into standby
+        Thread.sleep(8000)                        // let the app's reconnect attempts run out
+        sim.turnedOnByRemote()
+        eventually("notices the TV is back on without reopening the app", tv, ms = 15_000) { !tv.tvOff && tv.connected }
+    }
+
+    @Test fun noQuickStart_tvOffAndUnreachable_thenOnWithTheTvRemote_appNotices() {
+        sim.quickStart = false
+        val tv = openApp()
+        eventually("connects", tv) { tv.connected && !tv.tvOff }
+        sim.turnedOffByRemote(); sim.dropsConnections()   // without Quick Start+ the TV leaves the network
+        eventually("shows Turn on", tv, ms = 10_000) { tv.tvOff }
+        Thread.sleep(8000)
+        sim.power = "Active"; sim.turnedOnByRemote()
+        eventually("notices the TV is back on without reopening the app", tv, ms = 15_000) { !tv.tvOff && tv.connected }
+    }
+
+    @Test fun appInTheBackground_doesNotWatchTheTv() {
+        val tv = openApp()
+        eventually("connects", tv) { tv.connected && !tv.tvOff }
+        sim.turnedOffByRemote(); sim.dropsConnections()
+        eventually("notices the TV went off", tv) { tv.tvOff }
+        onMain { tv.appVisible = false }
+        val before = sim.requests.size
+        Thread.sleep(8000)
+        sim.turnedOnByRemote()
+        stays("no checks while the app is in the background", tv, 6000) { tv.tvOff }
+        check(sim.requests.size - before < 3) { "app kept talking to the TV in the background" }
+    }
+
     @Test fun turnOffFromTheApp() {
         val tv = openApp()
         eventually("connects", tv) { tv.connected }

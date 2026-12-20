@@ -104,6 +104,27 @@ class SimulatedSamsungTvTest {
         eventually("notices the TV came back on", tv, ms = 10_000) { !tv.tvOff && tv.connected }
     }
 
+    // 20 Dec bug: switched on with its own remote while the app stayed open on "Turn on"; it only noticed when reopened.
+    @Test fun tvTurnedOffAndOnWithItsOwnRemote_appNoticesWithoutReopening() {
+        val (tv, _) = openApp()
+        eventually("connects", tv) { tv.connected && !tv.tvOff }
+        sim.turnedOffByRemote()
+        eventually("notices the TV went off", tv, ms = 8000) { tv.tvOff }
+        Thread.sleep(8000)
+        sim.turnedOnByRemote()
+        eventually("notices the TV came back on without reopening", tv, ms = 15_000) { !tv.tvOff && tv.connected }
+    }
+
+    @Test fun turnedOffFromTheApp_thenOnWithItsOwnRemote_appNotices() {
+        val (tv, _) = openApp()
+        eventually("connects", tv) { tv.connected }
+        onMain { tv.power() }
+        eventually("Turn on shown", tv) { "KEY_POWER" in sim.keys() && tv.tvOff }
+        Thread.sleep(3000)
+        sim.turnedOnByRemote()
+        eventually("notices the TV came back on without reopening", tv, ms = 20_000) { !tv.tvOff && tv.connected }
+    }
+
     @Test fun droppedConnection_reconnectsByItself() {
         val (tv, _) = openApp()
         eventually("connects", tv) { tv.connected }
